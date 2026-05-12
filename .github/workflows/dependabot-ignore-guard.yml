@@ -41,7 +41,7 @@ jobs:
       - name: Auto-issue @dependabot unignore
         if: steps.detect.outputs.match == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.DEPENDABOT_PAT }}
           PR_NUMBER: ${{ github.event.issue.number }}
           PR_TITLE: ${{ github.event.issue.title }}
         run: |
