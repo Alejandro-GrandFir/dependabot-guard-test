@@ -1,0 +1,53 @@
+name: Dependabot ignore policy guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  pull-requests: write
+  contents: write
+
+jobs:
+  guard:
+    if: github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect @dependabot ignore command
+        id: detect
+        env:
+          BODY: ${{ github.event.comment.body }}
+          AUTHOR: ${{ github.event.comment.user.login }}
+        run: |
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "match=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s' "$BODY" | grep -qiE '^[[:space:]]*@dependabot[[:space:]]+ignore\b' \
+             && ! printf '%s' "$BODY" | grep -qiE '^[[:space:]]*@dependabot[[:space:]]+unignore\b'; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "match=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post policy reminder
+        if: steps.detect.outputs.match == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body ":warning: **Dependabot ignore commands are not permitted.** Use \`.github/dependabot.yml\` instead."
+
+      - name: Auto-issue @dependabot unignore
+        if: steps.detect.outputs.match == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          PR_TITLE: ${{ github.event.issue.title }}
+        run: |
+          dep=$(printf '%s' "$PR_TITLE" | sed -nE 's/^Bump ([^ ]+) from .*/\1/p')
+          if [ -z "$dep" ]; then
+            echo "Could not extract dep from title, skipping."
+            exit 0
+          fi
+          gh pr comment "$PR_NUMBER" --repo "${{ github.repository }}" --body "@dependabot unignore $dep"
